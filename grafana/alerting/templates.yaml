@@ -9,6 +9,6 @@ templates:
       {{ define "room.title" }}[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}{{ end }}
       {{ define "room.text" }}{{ range .Alerts }}{{ template "room.line" . }}
       {{ end }}{{ end }}
-      {{ define "room.line" }}{{ if not .Labels.key }}{{ .Labels.rulename }}: {{ or .Annotations.Error "no data" }}
+      {{ define "room.line" }}{{ if not .Labels.key }}{{ if eq .Status "resolved" }}Resolved: {{ end }}{{ .Labels.rulename }}: {{ or .Annotations.Error "no data" }}
       {{- else if eq .Status "firing" }}{{ .Annotations.summary }} (since {{ .StartsAt | tz "Asia/Tokyo" | date "15:04" }} JST)
       {{- else }}Resolved: {{ .Annotations.summary }} ({{ .EndsAt | tz "Asia/Tokyo" | date "15:04" }} JST){{ end }}{{ end }}
