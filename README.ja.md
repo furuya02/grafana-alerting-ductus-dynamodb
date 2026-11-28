@@ -1,0 +1,110 @@
+# grafana-alerting-ductus-dynamodb
+
+[English](README.md) | 日本語
+
+DynamoDB に書き込まれる部屋ごとの温度を、Grafana のアラートで監視し、Slack に通知するサンプルです。データの読み出しには OSS の [Ductus（dynamodb-timeseries-api）](https://github.com/furuya02/dynamodb-timeseries-api) を使います。Ductus のコードは変えず、アラートの設定ファイル（Grafana の provisioning）と、値を書き込むスクリプトだけを用意しています。
+
+- 最新値（`latest=1`）を 1 分ごとに評価し、29 ℃を超えた状態が 5 分続いたら発火します
+- 部屋（key）ごとに評価する多次元アラートです。通知の文面には部屋の名前が入ります
+- 通知先は Slack（Incoming Webhook）です。URL は環境変数で渡し、ファイルには書きません
+
+## 構成
+
+```
+.
+├── grafana/
+│   ├── alerting/                   アラートルール・通知先（Slack）・通知ポリシー・文面のテンプレート
+│   ├── failures/failures.yaml      アラートでは動かない書き方（失敗の再現用。既定では読み込まない）
+│   ├── dashboards/                 確認用のダッシュボード
+│   └── docker-compose.override.yml Ductus の docker-compose.yml に重ねる設定
+└── scripts/put-latest.ts           現在時刻の温度を 1 分ごとに書き込む
+```
+
+## 必要なもの
+
+- Node.js 22 以上、pnpm 10 以上
+- Docker（ローカルの Grafana）
+- AWS CLI v2、CDK の bootstrap が済んだ AWS アカウント
+- Slack の Incoming Webhook の URL
+
+## 構築手順
+
+2 つのリポジトリを、同じディレクトリに並べて置きます（docker-compose.override.yml の相対パスがこの配置を前提にしています）。
+
+### 1. Ductus のデプロイ
+
+サンプルのテーブル（`-c sample=true`）を作り、API キー認証でデプロイします。データセット room_temp は Ductus の既定の config/datasets.yaml に入っています。
+
+```bash
+git clone https://github.com/furuya02/grafana-alerting-ductus-dynamodb.git
+git clone --branch v0.1.0 https://github.com/furuya02/dynamodb-timeseries-api.git
+cd dynamodb-timeseries-api
+pnpm install
+export AWS_REGION=ap-northeast-1
+pnpm cdk-deploy -c sample=true -c auth=apiKey
+```
+
+### 2. Grafana の起動
+
+デプロイの出力に表示される GetApiKeyCommand で API キーを取得します。Slack の Webhook の URL を環境変数に入れ、このリポジトリの docker-compose.override.yml を重ねて起動します。
+
+```bash
+export TSAPI_API_KEY=$(aws apigateway get-api-key --api-key <API キー ID> --include-value --query value --output text)
+export SLACK_WEBHOOK_URL='https://hooks.slack.com/services/...'
+pnpm grafana-config
+docker compose -f grafana/docker-compose.yml -f ../grafana-alerting-ductus-dynamodb/grafana/docker-compose.override.yml up -d
+```
+
+Ductus のサンプルのアラートとダッシュボードの代わりに、このリポジトリのものが読み込まれます。
+
+### 3. 値の書き込み
+
+別のターミナルで、現在時刻の温度を書き込みます。既定では 20 分間、1 分ごとに 3 部屋分を書き込み、room-02 だけ 2〜12 分目に 31 ℃前後にします。
+
+```bash
+cd grafana-alerting-ductus-dynamodb
+pnpm install
+export AWS_REGION=ap-northeast-1
+pnpm put-latest
+```
+
+## 動作確認
+
+1. http://localhost:3000/ を開き、admin / admin でログインします
+2. 「Alerting」→「Alert rules」で、Room temperature is high が room-02 だけ Pending → Firing になることを確かめます（書き込みの開始から 7〜8 分程度）
+3. Slack に `[FIRING] Room temperature is high` が届き、文面に room-02 と温度が入っていることを確かめます。12 分目以降に `[RESOLVED]` が届きます
+4. 「Dashboards」→「Room temperature alert (Ductus)」で、最新値・推移・アラートの状態を確かめます
+
+### 失敗の再現（任意）
+
+grafana/failures/failures.yaml を grafana/alerting/ にコピーして Grafana を再起動すると、アラートでは動かない 3 つの書き方を試せます。確認が終わったら削除して、もう一度再起動します。
+
+```bash
+cp grafana/failures/failures.yaml grafana/alerting/
+# Ductus のディレクトリで
+docker compose -f grafana/docker-compose.yml -f ../grafana-alerting-ductus-dynamodb/grafana/docker-compose.override.yml restart grafana
+```
+
+| ルール | 書き方 | 結果 |
+|---|---|---|
+| Failure (1) | `interval=${__interval_ms}` | Error（API が 400 を返す） |
+| Failure (2) | `key=${key:csv}` | Error（API が 400 を返す） |
+| Failure (3) | Parser をフロントエンド（parser: simple） | NoData |
+
+## 片付け
+
+```bash
+# Ductus のディレクトリで
+docker compose -f grafana/docker-compose.yml -f ../grafana-alerting-ductus-dynamodb/grafana/docker-compose.override.yml down
+pnpm cdk-destroy
+```
+
+Grafana を止めるまで、アラートの評価で 1 分ごとに API が呼ばれます。確認が終わったら、Grafana を止めてスタックを削除してください。
+
+## 費用
+
+API Gateway・Lambda・DynamoDB（オンデマンド）のリクエスト課金と、CloudWatch Logs です。数時間の確認であれば、ap-northeast-1 で $0.01 未満の見込みです。
+
+## ライセンス
+
+MIT

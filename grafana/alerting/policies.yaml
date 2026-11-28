@@ -1,0 +1,9 @@
+# 通知ポリシー: すべてのアラートを Slack に送る。部屋（key）ごとに別の通知にまとめる
+apiVersion: 1
+policies:
+  - orgId: 1
+    receiver: slack-facility
+    group_by: [alertname, key]
+    group_wait: 30s
+    group_interval: 1m
+    repeat_interval: 4h

@@ -1,0 +1,12 @@
+# Ductus の grafana/docker-compose.yml に重ねて使う（Ductus のファイルは変えない）
+#   docker compose -f grafana/docker-compose.yml -f ../grafana-alerting-ductus-dynamodb/grafana/docker-compose.override.yml up -d
+# 相対パスは、最初に指定したファイル（Ductus の grafana/）からの位置になる。2 つのリポジトリを同じディレクトリに置く前提
+services:
+  grafana:
+    environment:
+      # Slack の Incoming Webhook の URL。値はシェルの環境変数から渡し、ファイルには書かない
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:?SLACK_WEBHOOK_URL is not set}
+    volumes:
+      # Ductus のサンプルのアラートとダッシュボードの代わりに、このリポジトリのものを読み込む
+      - ../../grafana-alerting-ductus-dynamodb/grafana/alerting:/etc/grafana/provisioning/alerting:ro
+      - ../../grafana-alerting-ductus-dynamodb/grafana/dashboards:/var/lib/grafana/dashboards:ro

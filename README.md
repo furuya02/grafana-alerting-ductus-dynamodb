@@ -1,0 +1,110 @@
+# grafana-alerting-ductus-dynamodb
+
+English | [日本語](README.ja.md)
+
+A sample that monitors per-room temperatures written to DynamoDB with Grafana alerting and sends notifications to Slack. Data is read through the OSS [Ductus (dynamodb-timeseries-api)](https://github.com/furuya02/dynamodb-timeseries-api). Ductus itself is not modified; this repository only provides the alerting configuration (Grafana provisioning) and a script that writes values.
+
+- Evaluates the latest value (`latest=1`) every minute and fires when it stays above 29 °C for 5 minutes
+- A multi-dimensional alert evaluated per room (key). The notification text contains the room name
+- Notifications go to Slack (Incoming Webhook). The URL is passed through an environment variable and is never written to a file
+
+## Layout
+
+```
+.
+├── grafana/
+│   ├── alerting/                   Alert rule, contact point (Slack), notification policy, message template
+│   ├── failures/failures.yaml      Queries that do not work in alerting (for reproducing failures; not loaded by default)
+│   ├── dashboards/                 Dashboard for checking
+│   └── docker-compose.override.yml Overlay for the Ductus docker-compose.yml
+└── scripts/put-latest.ts           Writes the current temperature every minute
+```
+
+## Requirements
+
+- Node.js 22+, pnpm 10+
+- Docker (local Grafana)
+- AWS CLI v2 and an AWS account where CDK has been bootstrapped
+- A Slack Incoming Webhook URL
+
+## Setup
+
+Place the two repositories side by side in the same directory (the relative paths in docker-compose.override.yml assume this layout).
+
+### 1. Deploy Ductus
+
+Create the sample table (`-c sample=true`) and deploy with API key authentication. The room_temp dataset is included in the default config/datasets.yaml of Ductus.
+
+```bash
+git clone https://github.com/furuya02/grafana-alerting-ductus-dynamodb.git
+git clone --branch v0.1.0 https://github.com/furuya02/dynamodb-timeseries-api.git
+cd dynamodb-timeseries-api
+pnpm install
+export AWS_REGION=ap-northeast-1
+pnpm cdk-deploy -c sample=true -c auth=apiKey
+```
+
+### 2. Start Grafana
+
+Get the API key with the GetApiKeyCommand shown in the deploy output. Put the Slack webhook URL in an environment variable and start Grafana with this repository's docker-compose.override.yml.
+
+```bash
+export TSAPI_API_KEY=$(aws apigateway get-api-key --api-key <API key ID> --include-value --query value --output text)
+export SLACK_WEBHOOK_URL='https://hooks.slack.com/services/...'
+pnpm grafana-config
+docker compose -f grafana/docker-compose.yml -f ../grafana-alerting-ductus-dynamodb/grafana/docker-compose.override.yml up -d
+```
+
+The alerts and dashboards of this repository are loaded instead of the Ductus samples.
+
+### 3. Write values
+
+In another terminal, write the current temperature. By default it writes three rooms every minute for 20 minutes, and only room-02 is around 31 °C from minute 2 to minute 12.
+
+```bash
+cd grafana-alerting-ductus-dynamodb
+pnpm install
+export AWS_REGION=ap-northeast-1
+pnpm put-latest
+```
+
+## Verification
+
+1. Open http://localhost:3000/ and log in as admin / admin
+2. In "Alerting" → "Alert rules", check that Room temperature is high goes Pending → Firing only for room-02 (about 7–8 minutes after the writes start)
+3. Check that `[FIRING] Room temperature is high` arrives in Slack with room-02 and the temperature. `[RESOLVED]` arrives after minute 12
+4. In "Dashboards" → "Room temperature alert (Ductus)", check the latest values, the trend and the alert state
+
+### Reproducing failures (optional)
+
+Copy grafana/failures/failures.yaml into grafana/alerting/ and restart Grafana to try three queries that do not work in alerting. Remove it and restart again when done.
+
+```bash
+cp grafana/failures/failures.yaml grafana/alerting/
+# In the Ductus directory
+docker compose -f grafana/docker-compose.yml -f ../grafana-alerting-ductus-dynamodb/grafana/docker-compose.override.yml restart grafana
+```
+
+| Rule | Query | Result |
+|---|---|---|
+| Failure (1) | `interval=${__interval_ms}` | Error (the API returns 400) |
+| Failure (2) | `key=${key:csv}` | Error (the API returns 400) |
+| Failure (3) | Frontend parser (parser: simple) | NoData |
+
+## Cleanup
+
+```bash
+# In the Ductus directory
+docker compose -f grafana/docker-compose.yml -f ../grafana-alerting-ductus-dynamodb/grafana/docker-compose.override.yml down
+pnpm cdk-destroy
+```
+
+Until Grafana is stopped, alert evaluation calls the API every minute. Stop Grafana and delete the stack when you are done.
+
+## Cost
+
+Request charges for API Gateway, Lambda and DynamoDB (on-demand), plus CloudWatch Logs. A check of a few hours is expected to cost less than $0.01 in ap-northeast-1.
+
+## License
+
+MIT

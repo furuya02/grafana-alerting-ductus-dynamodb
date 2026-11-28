@@ -1,0 +1,11 @@
+{
+  "name": "grafana-alerting-ductus-dynamodb",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "put-latest": "pnpm --dir scripts exec tsx put-latest.ts"
+  },
+  "engines": { "node": ">=22", "pnpm": ">=10" },
+  "packageManager": "pnpm@10.24.0"
+}

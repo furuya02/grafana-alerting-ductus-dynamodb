@@ -1,0 +1,164 @@
+# 失敗の再現用（アラートでは動かない書き方）。grafana/alerting/ にコピーして Grafana を再起動すると読み込まれる
+# title に $ を書くと、プロビジョニングの環境変数の展開で消えるため、title には書かない
+#   (1) interval=${__interval_ms} … 置き換わらずに API へ届き、400 になる
+#   (2) key=${key:csv}           … テンプレート変数も置き換わらず、400 になる
+#   (3) parser: simple           … フロントエンドのパーサーはバックエンド（アラート）で動かない
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: failures
+    folder: grafana-alerting-ductus-dynamodb-failures
+    interval: 1m
+    rules:
+      - uid: fail-interval-ms
+        title: "Failure (1) interval = __interval_ms"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: tsapi
+            model:
+              refId: A
+              type: json
+              source: url
+              parser: backend
+              url: query
+              url_options:
+                method: GET
+                data: ""
+                params:
+                  - key: dataset
+                    value: room_temp
+                  - key: key
+                    value: room-01,room-02,room-03
+                  - key: from
+                    value: ${__from}
+                  - key: to
+                    value: ${__to}
+                  - key: interval
+                    value: ${__interval_ms}
+                  - key: agg
+                    value: avg
+                  - key: fields
+                    value: temperature
+              root_selector: rows
+              columns:
+                - { selector: time, text: time, type: timestamp_epoch }
+                - { selector: key, text: key, type: string }
+                - { selector: temperature, text: temperature, type: number }
+              filters: []
+              format: timeseries
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [29] }
+        noDataState: NoData
+        execErrState: Error
+        for: 0s
+      - uid: fail-template-var
+        title: "Failure (2) key = template variable"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: tsapi
+            model:
+              refId: A
+              type: json
+              source: url
+              parser: backend
+              url: query
+              url_options:
+                method: GET
+                data: ""
+                params:
+                  - key: dataset
+                    value: room_temp
+                  - key: key
+                    value: ${key:csv}
+                  - key: from
+                    value: ${__from}
+                  - key: to
+                    value: ${__to}
+                  - key: latest
+                    value: "1"
+                  - key: fields
+                    value: temperature
+              root_selector: rows
+              columns:
+                - { selector: time, text: time, type: timestamp_epoch }
+                - { selector: key, text: key, type: string }
+                - { selector: temperature, text: temperature, type: number }
+              filters: []
+              format: timeseries
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [29] }
+        noDataState: NoData
+        execErrState: Error
+        for: 0s
+      - uid: fail-frontend-parser
+        title: "Failure (3) parser = frontend"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: tsapi
+            model:
+              refId: A
+              type: json
+              source: url
+              parser: simple
+              url: query
+              url_options:
+                method: GET
+                data: ""
+                params:
+                  - key: dataset
+                    value: room_temp
+                  - key: key
+                    value: room-01,room-02,room-03
+                  - key: from
+                    value: ${__from}
+                  - key: to
+                    value: ${__to}
+                  - key: latest
+                    value: "1"
+                  - key: fields
+                    value: temperature
+              root_selector: rows
+              columns:
+                - { selector: time, text: time, type: timestamp_epoch }
+                - { selector: key, text: key, type: string }
+                - { selector: temperature, text: temperature, type: number }
+              filters: []
+              format: timeseries
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [29] }
+        noDataState: NoData
+        execErrState: Error
+        for: 0s
