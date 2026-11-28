@@ -46,10 +46,16 @@ pnpm cdk-deploy -c sample=true -c auth=apiKey
 
 ### 2. Grafana の起動
 
-デプロイの出力に表示される GetApiKeyCommand で API キーを取得します。Slack の Webhook の URL を環境変数に入れ、このリポジトリの docker-compose.override.yml を重ねて起動します。
+Ductus のディレクトリで、API キーと Slack の Webhook の URL を環境変数に入れ、このリポジトリの docker-compose.override.yml を重ねて起動します。
+
+- TSAPI_API_KEY: デプロイの出力の GetApiKeyCommand を実行した結果です。`<API キー ID>` は、出力に表示される ID に置き換えます
+- SLACK_WEBHOOK_URL: Slack の Incoming Webhook の URL（https://hooks.slack.com/services/ で始まるもの）です。デプロイの出力の Endpoint ではありません
+
+どちらかが空のままだと、docker compose が起動前にエラーで止まります。
 
 ```bash
 export TSAPI_API_KEY=$(aws apigateway get-api-key --api-key <API キー ID> --include-value --query value --output text)
+echo ${#TSAPI_API_KEY}   # 40 なら取得できている（0 なら失敗）
 export SLACK_WEBHOOK_URL='https://hooks.slack.com/services/...'
 pnpm grafana-config
 docker compose -f grafana/docker-compose.yml -f ../grafana-alerting-ductus-dynamodb/grafana/docker-compose.override.yml up -d

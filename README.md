@@ -46,10 +46,16 @@ pnpm cdk-deploy -c sample=true -c auth=apiKey
 
 ### 2. Start Grafana
 
-Get the API key with the GetApiKeyCommand shown in the deploy output. Put the Slack webhook URL in an environment variable and start Grafana with this repository's docker-compose.override.yml.
+In the Ductus directory, put the API key and the Slack webhook URL in environment variables, and start Grafana with this repository's docker-compose.override.yml.
+
+- TSAPI_API_KEY: the result of the GetApiKeyCommand shown in the deploy output. Replace `<API key ID>` with the ID shown there
+- SLACK_WEBHOOK_URL: the Slack Incoming Webhook URL (starting with https://hooks.slack.com/services/). It is not the Endpoint in the deploy output
+
+If either of them is empty, docker compose stops with an error before starting.
 
 ```bash
 export TSAPI_API_KEY=$(aws apigateway get-api-key --api-key <API key ID> --include-value --query value --output text)
+echo ${#TSAPI_API_KEY}   # 40 means the key was retrieved (0 means it failed)
 export SLACK_WEBHOOK_URL='https://hooks.slack.com/services/...'
 pnpm grafana-config
 docker compose -f grafana/docker-compose.yml -f ../grafana-alerting-ductus-dynamodb/grafana/docker-compose.override.yml up -d

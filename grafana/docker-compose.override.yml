@@ -4,7 +4,9 @@
 services:
   grafana:
     environment:
-      # Slack の Incoming Webhook の URL。値はシェルの環境変数から渡し、ファイルには書かない
+      # Ductus の API キー（-c auth=apiKey）。空のまま起動するとアラートが 403 で Error になるため、起動前に止める
+      TSAPI_API_KEY: ${TSAPI_API_KEY:?TSAPI_API_KEY is not set}
+      # Slack の Incoming Webhook の URL（https://hooks.slack.com/services/...）。値はシェルの環境変数から渡し、ファイルには書かない
       SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:?SLACK_WEBHOOK_URL is not set}
     volumes:
       # Ductus のサンプルのアラートとダッシュボードの代わりに、このリポジトリのものを読み込む
