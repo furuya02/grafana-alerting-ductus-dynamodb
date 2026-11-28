@@ -31,6 +31,22 @@ A sample that monitors per-room temperatures written to DynamoDB with Grafana al
 
 Place the two repositories side by side in the same directory (the relative paths in docker-compose.override.yml assume this layout).
 
+### 0. Slack Incoming Webhook URL
+
+Create the notification URL on the Slack side (it does not appear in the AWS deploy output).
+
+1. Open https://api.slack.com/apps and click "Create New App"
+2. In "Create new app", choose "Pick features" under "From scratch" and click "Continue"
+3. In "Create from scratch" (Step 1 of 4), enter the App name and workspace, then click "Continue"
+4. In "What it can do in Slack?" (Step 2 of 4), add incoming-webhook to Bot scopes and click "Continue"
+5. In "What it can respond to in Slack?" (Step 3 of 4), add nothing and click "Continue"
+6. In "Review your app" (Step 4 of 4), click "Create and Install"
+7. In "Incoming Webhooks" in the left menu, click "Add New Webhook"
+8. Choose the channel to post to and allow access
+9. Copy the https://hooks.slack.com/services/... URL added to the "Webhook URL" list
+
+The URL contains a secret. Do not write it to files or repositories ([Slack documentation](https://api.slack.com/messaging/webhooks)).
+
 ### 1. Deploy Ductus
 
 Create the sample table (`-c sample=true`) and deploy with API key authentication. The room_temp dataset is included in the default config/datasets.yaml of Ductus.
@@ -65,7 +81,7 @@ The alerts and dashboards of this repository are loaded instead of the Ductus sa
 
 ### 3. Write values
 
-In another terminal, write the current temperature. By default it writes three rooms every minute for 20 minutes, and only room-02 is around 31 °C from minute 2 to minute 12.
+In another terminal, write the current temperature. By default it writes three rooms every minute, 20 times (20 minutes), and only room-02 is around 31 °C from minute 2 to minute 12. It stops after the 20th write. Press Ctrl+C to stop it earlier.
 
 ```bash
 cd grafana-alerting-ductus-dynamodb
@@ -76,10 +92,11 @@ pnpm put-latest
 
 ## Verification
 
-1. Open http://localhost:3000/ and log in as admin / admin
+1. Open http://localhost:3000/ and log in as admin / admin (click "Skip" if asked to change the password). Open the menu with "≡" at the top left
 2. In "Alerting" → "Alert rules", check that Room temperature is high goes Pending → Firing only for room-02 (about 7–8 minutes after the writes start)
 3. Check that `[FIRING] Room temperature is high` arrives in Slack with room-02 and the temperature. `[RESOLVED]` arrives after minute 12
-4. In "Dashboards" → "Room temperature alert (Ductus)", check the latest values, the trend and the alert state
+4. In "Dashboards" → folder "dynamodb-timeseries-api" → "Room temperature alert (Ductus)", check the latest values, the trend and the alert state (the folder name comes from the Ductus dashboard provisioning. The folder "grafana-alerting-ductus-dynamodb" holds the alert rule and has no dashboards)
+5. Before you start writing, `[FIRING] DatasourceNoData` may arrive in Slack because there is no latest value. It resolves after the writes start
 
 ### Reproducing failures (optional)
 
